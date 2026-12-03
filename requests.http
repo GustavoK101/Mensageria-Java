@@ -1,141 +1,30 @@
 @base = http://localhost:8080
 
-### ===================== CURSOS =====================
-
-### Listar cursos (paginado e ordenado)
-GET {{base}}/cursos?page=0&size=5&sort=nome,asc
-
-### Buscar curso por ID
-GET {{base}}/cursos/1
-
-### Cadastrar curso
-POST {{base}}/cursos
-Content-Type: application/json
-
-{
-  "nome": "Arquitetura de Microsserviços",
-  "cargaHoraria": 50,
-  "categoria": "Programação",
-  "ativo": true
-}
-
-### Cadastrar curso inválido (erros de validação)
-POST {{base}}/cursos
-Content-Type: application/json
-
-{
-  "nome": "abc",
-  "cargaHoraria": 0,
-  "categoria": ""
-}
-
-### Atualizar curso
-PUT {{base}}/cursos/4
-Content-Type: application/json
-
-{
-  "nome": "Redes de Computadores II",
-  "cargaHoraria": 50,
-  "categoria": "Infraestrutura",
-  "ativo": true
-}
-
-### Remover curso sem matrículas
-DELETE {{base}}/cursos/5
-
-### Remover curso com matrículas (409)
-DELETE {{base}}/cursos/1
-
-### ===================== ALUNOS =====================
-
-### Listar alunos
-GET {{base}}/alunos?page=0&size=10&sort=nome,asc
-
-### Buscar aluno por ID
-GET {{base}}/alunos/1
-
-### Cadastrar aluno
-POST {{base}}/alunos
-Content-Type: application/json
-
-{
-  "nome": "Eva Castro",
-  "email": "eva.castro@email.com",
-  "idade": 20,
-  "telefone": "(41) 96666-4444"
-}
-
-### Cadastrar aluno menor de 16 / e-mail inválido (400)
-POST {{base}}/alunos
-Content-Type: application/json
-
-{
-  "nome": "João",
-  "email": "email-invalido",
-  "idade": 15
-}
-
-### Atualizar aluno
-PUT {{base}}/alunos/2
-Content-Type: application/json
-
-{
-  "nome": "Bruno Lima",
-  "email": "bruno.lima@email.com",
-  "idade": 23,
-  "telefone": "(41) 95555-5555"
-}
-
-### Remover aluno sem matrículas
-DELETE {{base}}/alunos/4
-
-### Remover aluno com matrículas (409)
-DELETE {{base}}/alunos/1
-
-### ===================== MATRÍCULAS =====================
-
-### Listar matrículas
-GET {{base}}/matriculas?page=0&size=10&sort=dataMatricula,desc
-
-### Buscar matrícula por ID
-GET {{base}}/matriculas/1
-
-### Realizar matrícula
+### Solicitação válida -> status SUCESSO
 POST {{base}}/matriculas
 Content-Type: application/json
 
 {
-  "alunoId": 2,
-  "cursoId": 3
+  "ra": "123456",
+  "nome": "João da Silva",
+  "curso": "Engenharia de Software"
 }
 
-### Realizar matrícula informando data e status
+### Nome vazio -> status FALHA
 POST {{base}}/matriculas
 Content-Type: application/json
 
 {
-  "alunoId": 3,
-  "cursoId": 1,
-  "dataMatricula": "2026-08-01",
-  "status": "ATIVA"
+  "ra": "654321",
+  "nome": "",
+  "curso": "Engenharia de Software"
 }
 
-### Matrícula em curso inativo (422)
+### Sem o campo curso -> status FALHA
 POST {{base}}/matriculas
 Content-Type: application/json
 
 {
-  "alunoId": 2,
-  "cursoId": 4
+  "ra": "111222",
+  "nome": "Maria Souza"
 }
-
-### Atualizar status da matrícula
-PUT {{base}}/matriculas/1
-Content-Type: application/json
-
-{
-  "status": "CONCLUIDA"
-}
-
-### Cancelar matrícula
-DELETE {{base}}/matriculas/2

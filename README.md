@@ -1,4 +1,6 @@
-# API de Gerenciamento de Cursos e Matrículas
+# Processamento de Matrículas com Spring Boot, REST e RabbitMQ
+
+**Repositório:** https://github.com/GustavoK101/Mensageria-Java
 
 **Alunos:**
 
@@ -7,99 +9,102 @@
 | Gustavo Kramer | 2554666 |
 | Juan Gabriel Benitez Bogo | 02601753 |
 
-**Disciplina:** Integração de Software — UTFPR  
-**Trabalho Prático 2:** Desenvolvimento de API REST com Spring Boot
+**Disciplina:** Integração de Software — UTFPR
+**Trabalho Prático 3:** Spring Boot, REST e RabbitMQ
 
 ## Descrição
 
-API REST desenvolvida com **Spring Boot** e banco **H2** (em memória) para gerenciar **cursos**, **alunos** e as **matrículas** dos alunos nos cursos.
+A API recebe solicitações de matrícula por REST e as processa de forma **assíncrona** com RabbitMQ (CloudAMQP).
+Depois do processamento, o sistema informa se a matrícula foi aprovada (`SUCESSO`) ou rejeitada (`FALHA`).
 
-Recursos utilizados:
-
-- CRUD completo com rotas REST (`GET`, `POST`, `PUT`, `DELETE`)
-- Persistência com **Spring Data JPA / Hibernate**
-- Relacionamentos `@OneToMany` / `@ManyToOne` (Curso 1–N Matrícula N–1 Aluno)
-- **Bean Validation** (`@NotBlank`, `@NotNull`, `@Size`, `@Email`, `@Min`, `@Positive`, `@PastOrPresent`, `@Pattern`) com mensagens de erro em português
-- **Paginação e ordenação** com `Pageable` (`page`, `size`, `sort`)
-- Tratamento global de erros (`@RestControllerAdvice`) com respostas JSON padronizadas
-- Regras de negócio na camada de serviço
-
-### Tecnologias
-
-- Java 17+
-- Spring Boot 4.0.9 (Web MVC, Data JPA, Validation, H2 Console)
-- H2 Database
-- Maven (wrapper incluso — não precisa ter o Maven instalado)
-
-## Estrutura do projeto
+## Fluxo
 
 ```
-src/main/java/br/edu/utfpr/cursos
-├── CursosApiApplication.java      # Classe principal
-├── controller/                    # Camada REST (endpoints)
-│   ├── CursoController.java
-│   ├── AlunoController.java
-│   └── MatriculaController.java
-├── service/                       # Regras de negócio
-│   ├── CursoService.java
-│   ├── AlunoService.java
-│   └── MatriculaService.java
-├── repository/                    # Acesso a dados (Spring Data JPA)
-│   ├── CursoRepository.java
-│   ├── AlunoRepository.java
-│   └── MatriculaRepository.java
-├── model/                         # Entidades JPA
-│   ├── Curso.java
-│   ├── Aluno.java
-│   ├── Matricula.java
-│   └── StatusMatricula.java
-├── dto/                           # Objetos de requisição
-│   ├── MatriculaRequest.java
-│   └── AtualizarStatusRequest.java
-└── exception/                     # Exceções e tratamento global de erros
-src/main/resources
-├── application.properties
-└── data.sql                       # Dados iniciais para demonstração
+POST /matriculas ──► Exchange matricula.direct ──(2554666.solicitadas)──► Fila aluno.2554666.matriculas.solicitadas
+                                                                                   │
+                                                                                   ▼
+                                                          SolicitacaoConsumer (@RabbitListener) valida os dados
+                                                                                   │
+                                                                                   ▼
+Console ◄── ResultadoConsumer ◄── Fila aluno.2554666.matriculas.resultado ◄──(2554666.resultado)── Exchange matricula.direct
 ```
 
-## Modelagem
+| Exchange           | Fila                                     | Routing key            |
+|--------------------|------------------------------------------|------------------------|
+| `matricula.direct` | `aluno.2554666.matriculas.solicitadas`   | `2554666.solicitadas`  |
+| `matricula.direct` | `aluno.2554666.matriculas.resultado`     | `2554666.resultado`    |
 
-| Entidade      | Campos                                                                    |
-|---------------|---------------------------------------------------------------------------|
-| **Curso**     | `id`, `nome` (obrigatório, mín. 5 caracteres), `cargaHoraria` (> 0), `categoria` (obrigatória), `ativo` (obrigatório) |
-| **Aluno**     | `id`, `nome` (obrigatório), `email` (obrigatório, válido e único), `idade` (mín. 16), `telefone` (opcional) |
-| **Matrícula** | `id`, `dataMatricula` (obrigatória), `status` (obrigatório), `aluno` (obrigatório), `curso` (obrigatório) |
+As mensagens trafegam em **JSON**, com o conversor `JacksonJsonMessageConverter`.
 
-Status possíveis da matrícula (salvos como texto no banco): `ATIVA`, `TRANCADA`, `CONCLUIDA`, `CANCELADA`.
+## Estrutura
+
+```
+src/main/java/br/edu/utfpr/matriculas
+├── MatriculasApplication.java        # Classe principal
+├── config/
+│   ├── RabbitProperties.java         # Exchange, filas e routing keys (lidos do application.yml)
+│   ├── RabbitConfig.java             # Conversor JSON das mensagens
+│   └── RabbitLocalConfig.java        # Declara exchange/filas só no profile "local" (RabbitMQ local)
+├── controller/
+│   └── MatriculaController.java      # POST /matriculas -> publica no RabbitMQ
+├── dto/
+│   ├── SolicitacaoMatricula.java     # ra, nome, curso
+│   ├── ResultadoMatricula.java       # ra, nome, curso, status
+│   └── StatusMatricula.java          # SUCESSO | FALHA
+└── service/
+    ├── MatriculaProducer.java        # Publica a solicitação na exchange
+    ├── SolicitacaoConsumer.java      # Consome solicitações, valida e publica o resultado
+    └── ResultadoConsumer.java        # Consome resultados e exibe no console
+src/main/resources/application.yml    # Conexão CloudAMQP + nomes das filas
+```
+
+## Regra de validação
+
+A solicitação só é **válida** quando `ra`, `nome` e `curso` estão preenchidos (não nulos e não vazios).
+Nesse caso o status é `SUCESSO`; se algum faltar, o status é `FALHA`.
 
 ## Como executar
 
-Pré-requisito: **JDK 17 ou superior** instalado (`java -version`).
+Pré-requisito: **JDK 17 ou superior**.
+
+1. Host, usuário e virtual host do CloudAMQP já estão no `application.yml`. A senha **não** fica no
+   repositório: informe-a pela variável de ambiente `RABBITMQ_PASSWORD` (dados no Moodle).
+   Os demais valores também podem ser sobrescritos por variável de ambiente
+   (`RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_USERNAME`, `RABBITMQ_VHOST`).
+
+2. Suba a aplicação:
+
+   ```bash
+   RABBITMQ_PASSWORD=<senha> ./mvnw spring-boot:run
+   # Windows (PowerShell): $env:RABBITMQ_PASSWORD="<senha>"; .\mvnw.cmd spring-boot:run
+   ```
+
+3. Envie uma solicitação (ou use o [`requests.http`](requests.http)):
+
+   ```bash
+   curl -X POST http://localhost:8080/matriculas \
+        -H "Content-Type: application/json" \
+        -d '{"ra":"123456","nome":"João da Silva","curso":"Engenharia de Software"}'
+   ```
+
+   Resposta `202 Accepted`: a solicitação foi aceita e será processada de forma assíncrona.
+
+4. No console da aplicação aparece:
+
+   ```
+   Matrícula do aluno João da Silva (RA: 123456) processada com status SUCESSO.
+   ```
+
+### Teste com RabbitMQ local (opcional)
+
+Sem acesso ao CloudAMQP, dá para testar com um RabbitMQ em Docker. O profile `local` cria a exchange e as filas,
+que no CloudAMQP já existem:
 
 ```bash
-# Linux / macOS
-./mvnw spring-boot:run
-
-# Windows
-mvnw.cmd spring-boot:run
+docker run -d --rm --name rabbit -p 5672:5672 rabbitmq:4-alpine
+RABBITMQ_HOST=localhost RABBITMQ_USERNAME=guest RABBITMQ_PASSWORD=guest RABBITMQ_VHOST=/ \
+  ./mvnw spring-boot:run -Dspring-boot.run.profiles=local
 ```
-
-Ou gerando o `.jar`:
-
-```bash
-./mvnw clean package
-java -jar target/cursos-api-0.0.1-SNAPSHOT.jar
-```
-
-A API sobe em **http://localhost:8080**.
-
-Ao iniciar, o banco já é populado com dados de exemplo (`data.sql`): 5 cursos (o curso 4 é **inativo**), 4 alunos e 4 matrículas.
-
-### Console do H2
-
-- URL: http://localhost:8080/h2-console
-- JDBC URL: `jdbc:h2:mem:cursosdb`
-- Usuário: `sa` — Senha: _(vazia)_
 
 ### Testes automatizados
 
@@ -107,115 +112,25 @@ Ao iniciar, o banco já é populado com dados de exemplo (`data.sql`): 5 cursos 
 ./mvnw test
 ```
 
-### Requisições de exemplo
+## Evidências de execução
 
-O arquivo [`requests.http`](requests.http) tem exemplos de todas as rotas, prontos para usar no VS Code (extensão _REST Client_) ou no IntelliJ.
+Capturas do fluxo completo usando a instância CloudAMQP, na pasta [`evidencias/`](evidencias):
 
-## Endpoints
+| Arquivo | Conteúdo |
+|---------|----------|
+| `01-requisicoes-post.png` | Três `POST /matriculas` (válida, nome vazio, sem curso), todos com resposta `202` |
+| `02-console-aplicacao.png` | Console da aplicação: publicação, consumo, validação e as mensagens finais (SUCESSO / FALHA / FALHA) |
+| `03-filas-cloudamqp.png` | Painel do CloudAMQP (LavinMQ) com as filas do RA 2554666, cada uma com 1 consumidor |
+| `04-fila-solicitacoes.png` | Detalhes da fila `aluno.2554666.matriculas.solicitadas` (gráfico de mensagens publicadas) |
+| `05-fila-resultado.png` | Detalhes da fila `aluno.2554666.matriculas.resultado` |
 
-### Cursos
-
-| Método   | Rota            | Descrição                    | Sucesso |
-|----------|-----------------|------------------------------|---------|
-| `POST`   | `/cursos`       | Cadastrar curso              | 201     |
-| `GET`    | `/cursos`       | Listar cursos (paginado)     | 200     |
-| `GET`    | `/cursos/{id}`  | Buscar curso por ID          | 200     |
-| `PUT`    | `/cursos/{id}`  | Atualizar curso              | 200     |
-| `DELETE` | `/cursos/{id}`  | Remover curso                | 204     |
-
-```json
-POST /cursos
-{ "nome": "Java com Spring Boot", "cargaHoraria": 60, "categoria": "Programação", "ativo": true }
-```
-
-### Alunos
-
-| Método   | Rota            | Descrição                    | Sucesso |
-|----------|-----------------|------------------------------|---------|
-| `POST`   | `/alunos`       | Cadastrar aluno              | 201     |
-| `GET`    | `/alunos`       | Listar alunos (paginado)     | 200     |
-| `GET`    | `/alunos/{id}`  | Buscar aluno por ID          | 200     |
-| `PUT`    | `/alunos/{id}`  | Atualizar aluno              | 200     |
-| `DELETE` | `/alunos/{id}`  | Remover aluno                | 204     |
-
-```json
-POST /alunos
-{ "nome": "Ana Souza", "email": "ana@email.com", "idade": 19, "telefone": "(41) 99999-1111" }
-```
-
-### Matrículas
-
-| Método   | Rota                | Descrição                                   | Sucesso |
-|----------|---------------------|---------------------------------------------|---------|
-| `POST`   | `/matriculas`       | Realizar matrícula                          | 201     |
-| `GET`    | `/matriculas`       | Listar matrículas (paginado)                | 200     |
-| `GET`    | `/matriculas/{id}`  | Buscar matrícula por ID                     | 200     |
-| `PUT`    | `/matriculas/{id}`  | Atualizar status da matrícula               | 200     |
-| `DELETE` | `/matriculas/{id}`  | Cancelar matrícula (status → `CANCELADA`)   | 204     |
-
-```json
-POST /matriculas
-{ "alunoId": 1, "cursoId": 3 }
-```
-
-`dataMatricula` (formato `yyyy-MM-dd`) e `status` são opcionais no cadastro; por padrão a data é a de hoje e o status é `ATIVA`.
-
-```json
-PUT /matriculas/1
-{ "status": "CONCLUIDA" }
-```
-
-O cancelamento (`DELETE`) não apaga o registro: ele muda o status para `CANCELADA` e mantém o histórico.
-
-### Paginação
-
-Todas as rotas de listagem aceitam `page`, `size` e `sort`:
+## Exemplo de execução
 
 ```
-GET /cursos?page=0&size=5&sort=nome,asc
-GET /alunos?page=1&size=2&sort=idade,desc
-GET /matriculas?sort=dataMatricula,desc
+INFO  MatriculaProducer   : Solicitação publicada [exchange=matricula.direct, routingKey=2554666.solicitadas]: SolicitacaoMatricula[ra=123456, nome=João da Silva, curso=Engenharia de Software]
+INFO  SolicitacaoConsumer : Solicitação recebida: SolicitacaoMatricula[ra=123456, nome=João da Silva, curso=Engenharia de Software]
+INFO  SolicitacaoConsumer : Resultado publicado [exchange=matricula.direct, routingKey=2554666.resultado]: ResultadoMatricula[ra=123456, nome=João da Silva, curso=Engenharia de Software, status=SUCESSO]
+Matrícula do aluno João da Silva (RA: 123456) processada com status SUCESSO.
+INFO  SolicitacaoConsumer : Resultado publicado [...]: ResultadoMatricula[ra=654321, nome=, curso=Engenharia de Software, status=FALHA]
+Matrícula do aluno  (RA: 654321) processada com status FALHA.
 ```
-
-Padrão: `page=0`, `size=10`, ordenado por `id` ascendente (máximo de 100 itens por página).
-
-Exemplo de resposta:
-
-```json
-{
-  "content": [ { "id": 2, "nome": "Banco de Dados Relacional", "cargaHoraria": 40, "categoria": "Banco de Dados", "ativo": true } ],
-  "page": { "size": 5, "number": 0, "totalElements": 5, "totalPages": 1 }
-}
-```
-
-## Regras de negócio
-
-| Regra                                              | Resposta          |
-|----------------------------------------------------|-------------------|
-| Matrícula em curso inativo                         | `422`             |
-| Matrícula de aluno menor de 16 anos                | `422` (e o cadastro de aluno já exige idade ≥ 16 → `400`) |
-| Exclusão de curso que possui matrículas            | `409 Conflict`    |
-| Exclusão de aluno que possui matrículas            | `409 Conflict`    |
-| Aluno já matriculado (ATIVA/TRANCADA) no mesmo curso | `409 Conflict`  |
-| E-mail de aluno já cadastrado                      | `409 Conflict`    |
-| Alterar status de matrícula cancelada              | `422`             |
-
-## Respostas de erro
-
-Erros de validação (`400`):
-
-```json
-{
-  "timestamp": "2026-11-05T19:00:47.47",
-  "status": 400,
-  "erro": "Bad Request",
-  "mensagem": "Erro de validação nos dados enviados",
-  "caminho": "/cursos",
-  "campos": {
-    "nome": "O nome do curso deve ter entre 5 e 120 caracteres",
-    "cargaHoraria": "A carga horária deve ser maior que 0"
-  }
-}
-```
-
-Recurso não encontrado (`404`) e regras de negócio (`409`/`422`) seguem o mesmo formato, sem o campo `campos`.

@@ -1,8 +1,0 @@
-package br.edu.utfpr.cursos.exception;
-
-public class RecursoNaoEncontradoException extends RuntimeException {
-
-    public RecursoNaoEncontradoException(String recurso, Long id) {
-        super(recurso + " com id " + id + " não encontrado(a)");
-    }
-}
