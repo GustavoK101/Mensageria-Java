@@ -1,0 +1,32 @@
+spring:
+  application:
+    name: matriculas-rabbitmq
+
+  # Conexão com a instância CloudAMQP disponibilizada pelo professor (dados no Moodle).
+  # Cada valor pode ser sobrescrito por variável de ambiente (ex.: RABBITMQ_HOST=localhost
+  # para testar com um RabbitMQ local).
+  rabbitmq:
+    host: ${RABBITMQ_HOST:leopard.lmq.cloudamqp.com}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:prlzqpwp}
+    password: ${RABBITMQ_PASSWORD}
+    virtual-host: ${RABBITMQ_VHOST:prlzqpwp}
+    listener:
+      simple:
+        # Mensagem que gerar erro no consumidor é descartada em vez de voltar
+        # para a fila indefinidamente (evita loop de reprocessamento).
+        default-requeue-rejected: false
+
+server:
+  port: 8080
+
+# Configurações próprias da aplicação (exchange, filas e routing keys do aluno).
+app:
+  rabbitmq:
+    # Registro Acadêmico usado no nome das filas e nas routing keys
+    ra: "2554666"
+    exchange: matricula.direct
+    fila-solicitacoes: aluno.${app.rabbitmq.ra}.matriculas.solicitadas
+    fila-resultado: aluno.${app.rabbitmq.ra}.matriculas.resultado
+    routing-key-solicitacoes: ${app.rabbitmq.ra}.solicitadas
+    routing-key-resultado: ${app.rabbitmq.ra}.resultado

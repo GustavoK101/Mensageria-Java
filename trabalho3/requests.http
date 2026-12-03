@@ -1,0 +1,30 @@
+@base = http://localhost:8080
+
+### Solicitação válida -> status SUCESSO
+POST {{base}}/matriculas
+Content-Type: application/json
+
+{
+  "ra": "123456",
+  "nome": "João da Silva",
+  "curso": "Engenharia de Software"
+}
+
+### Nome vazio -> status FALHA
+POST {{base}}/matriculas
+Content-Type: application/json
+
+{
+  "ra": "654321",
+  "nome": "",
+  "curso": "Engenharia de Software"
+}
+
+### Sem o campo curso -> status FALHA
+POST {{base}}/matriculas
+Content-Type: application/json
+
+{
+  "ra": "111222",
+  "nome": "Maria Souza"
+}
